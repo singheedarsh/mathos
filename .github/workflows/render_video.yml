@@ -19,6 +19,10 @@ on:
         description: "Optional compressed JPEG for OCR (the phone UI supplies this)."
         required: false
         type: string
+      gemini_model:
+        description: "Optional Gemini model override (for example, gemini-3.6-flash)."
+        required: false
+        type: string
   issues:
     types: [labeled]
 
@@ -72,7 +76,7 @@ jobs:
           INPUT_PROBLEM_TEXT: ${{ inputs.problem_text }}
           INPUT_IMAGE_BASE64: ${{ inputs.image_base64 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_MODEL: ${{ inputs.gemini_model || vars.GEMINI_MODEL }}
           EDGE_TTS_VOICE: ${{ vars.EDGE_TTS_VOICE || 'en-US-AriaNeural' }}
         shell: bash
         run: |

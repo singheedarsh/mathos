@@ -8,7 +8,8 @@ has burned-in subtitles, spoken audio, and a final substitution check.
 
 1. In repository **Settings → Secrets and variables → Actions**, add the
    `GEMINI_API_KEY` repository secret. Optionally add `GEMINI_MODEL` and
-   `EDGE_TTS_VOICE` as repository variables. In **Settings → Pages**, choose
+   `EDGE_TTS_VOICE` as repository variables; the Actions form also accepts an
+   optional per-run `gemini_model` override. In **Settings → Pages**, choose
    **GitHub Actions** as the deployment source; the Pages workflow publishes
    `docs/` after changes reach `main`.
 2. Open the published Pages site on your phone. Enter `singheedarsh/mathos`
