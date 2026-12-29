@@ -17,7 +17,7 @@ def test_renderer_removes_tokens_and_copies_manim_output(tmp_path: Path) -> None
     manim_output.write_bytes(b"mp4")
     solution = load_solution(root / "examples" / "solution.json")
     secret_env = {
-        "MATH_EXPLAINER_API_KEY": "test-key",
+        "GEMINI_API_KEY": "test-key",
         "GITHUB_TOKEN": "test-github-token",
     }
 
@@ -30,7 +30,7 @@ def test_renderer_removes_tokens_and_copies_manim_output(tmp_path: Path) -> None
         render_video(solution, solution_path, output_path, logs_dir, media_dir)
 
     child_env = run.call_args.kwargs["env"]
-    assert "MATH_EXPLAINER_API_KEY" not in child_env
+    assert "GEMINI_API_KEY" not in child_env
     assert "GITHUB_TOKEN" not in child_env
     assert output_path.read_bytes() == b"mp4"
     assert (logs_dir / "render.log").read_text() == "rendered"

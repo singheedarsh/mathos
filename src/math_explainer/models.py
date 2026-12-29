@@ -45,6 +45,7 @@ ALLOWED_TEX_COMMANDS = {
     "ldots",
     "leq",
     "Longrightarrow",
+    "Rightarrow",
     "left",
     "lim",
     "ln",
@@ -144,29 +145,52 @@ def validate_solution(solution: Any) -> dict[str, Any]:
 
     if not solution["verification"]["passed"]:
         raise SolutionError("Solution verification failed; refusing to render.")
-    if sum(len(beat["narration_text"]) for beat in solution["beats"]) > 12000:
-        raise SolutionError("Combined narration exceeds the 12,000-character run limit.")
+    if len(solution["beats"]) < 5:
+        raise SolutionError("A detailed lesson requires at least five explanation beats.")
+    if (
+        solution["beats"][0]["phase"] != "introduction"
+        or solution["beats"][-1]["phase"] != "verification"
+    ):
+        raise SolutionError(
+            "The first beat must introduce the problem and the last must verify the answer."
+        )
+    if any(
+        beat["phase"] not in {"concept", "calculation"}
+        for beat in solution["beats"][1:-1]
+    ):
+        raise SolutionError("Middle beats must explain a concept or a calculation.")
+    narration_words = sum(
+        len(beat["narration_text"].split()) for beat in solution["beats"]
+    )
+    if not 130 <= narration_words <= 350:
+        raise SolutionError(
+            "Combined narration must contain 130-350 spoken words for a 60-180 second lesson."
+        )
+    if sum(len(beat["narration_text"]) for beat in solution["beats"]) > 20000:
+        raise SolutionError("Combined narration exceeds the 20,000-character run limit.")
     _validate_safe_latex(solution["problem_latex"], "problem_latex")
     _validate_safe_latex(solution["final_answer_latex"], "final_answer_latex")
     for index, beat in enumerate(solution["beats"], start=1):
         duration = beat["audio_duration_sec"]
         if duration is not None and (
-            not math.isfinite(duration) or duration <= 0 or duration > 600
+            not math.isfinite(duration) or duration <= 0 or duration > 180
         ):
             raise SolutionError(
                 f"Beat {index} ({beat['id']}) audio_duration_sec must be "
-                "finite and between 0 and 600 seconds."
+                "finite and between 0 and 180 seconds."
             )
         if not beat["narration_text"].strip():
             raise SolutionError(f"Beat {index} ({beat['id']}) narration is empty.")
         if not beat["display_latex"].strip():
             raise SolutionError(f"Beat {index} ({beat['id']}) display_latex is empty.")
         _validate_safe_latex(beat["display_latex"], f"beats[{index - 1}].display_latex")
-    total_audio = sum(
-        beat["audio_duration_sec"] or 0 for beat in solution["beats"]
-    )
-    if total_audio > 1800:
-        raise SolutionError("Combined narration duration exceeds the 30-minute run limit.")
+    durations = [beat["audio_duration_sec"] for beat in solution["beats"]]
+    if all(duration is not None for duration in durations):
+        total_audio = sum(durations)
+        if not 60 <= total_audio <= 180:
+            raise SolutionError(
+                f"Measured narration is {total_audio:.1f} seconds; target is 60-180 seconds."
+            )
     return solution
 
 

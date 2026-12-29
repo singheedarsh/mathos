@@ -1,22 +1,146 @@
 {
   "schema_version": "1.0",
-  "problem_latex": "2x + 3 = 11",
-  "final_answer_latex": "x = 4",
+  "problem_latex": "3(x - 2) + 4 = 19",
+  "final_answer_latex": "x = 7",
+  "estimated_duration_sec": 120,
   "beats": [
     {
-      "id": "sample-equation",
-      "title": "Solve and check",
-      "narration_text": "Start with two x plus three equals eleven. The solution is x equals four: substituting four gives eleven on both sides.",
-      "display_latex": "2x + 3 = 11 \\quad \\Longrightarrow \\quad x = 4",
-      "highlight_terms": ["x = 4"],
+      "id": "introduce-problem",
+      "phase": "introduction",
+      "title": "Read the problem",
+      "narration_text": "Read the equation aloud: three times the quantity x minus two, plus four, equals nineteen. We are solving for x. We will use inverse operations and apply each one to both sides.",
+      "display_latex": "3(x - 2) + 4 = 19",
+      "highlight_terms": ["x"],
+      "red_terms": [],
+      "visual_action": "write_then_highlight",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "subtract-four",
+      "phase": "concept",
+      "title": "Subtract four from both sides",
+      "narration_text": "First undo the outside addition of four by subtracting four from both sides. This preserves equality and leaves the parenthesized quantity multiplied by three.",
+      "display_latex": "3(x - 2) + 4 - 4 = 19 - 4",
+      "highlight_terms": ["-4"],
+      "red_terms": ["4 - 4"],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "cancel-four",
+      "phase": "calculation",
+      "title": "Cancel the constants",
+      "narration_text": "On the left, plus four and minus four cancel to zero. I mark that pair in red; nineteen minus four remains visible on the right.",
+      "display_latex": "3(x - 2) = 19 - 4",
+      "highlight_terms": ["19 - 4"],
+      "red_terms": [],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "subtract-nineteen-four",
+      "phase": "calculation",
+      "title": "Simplify the right side",
+      "narration_text": "Now simplify nineteen minus four. The result is fifteen, so three times the quantity x minus two equals fifteen.",
+      "display_latex": "3(x - 2) = 15",
+      "highlight_terms": ["15"],
+      "red_terms": [],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "divide-by-three",
+      "phase": "calculation",
+      "title": "Divide both sides by three",
+      "narration_text": "To isolate the quantity, divide both sides by three. The fraction line shows that the same operation is applied to each side.",
+      "display_latex": "\\frac{3(x - 2)}{3} = \\frac{15}{3}",
+      "highlight_terms": ["x - 2"],
+      "red_terms": ["3"],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "simplify-quotients",
+      "phase": "calculation",
+      "title": "Simplify the quotients",
+      "narration_text": "The factors of three cancel, and fifteen divided by three is five. The equation is now x minus two equals five.",
+      "display_latex": "x - 2 = 5",
+      "highlight_terms": ["x - 2"],
+      "red_terms": [],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "add-two",
+      "phase": "calculation",
+      "title": "Add two to both sides",
+      "narration_text": "Undo subtracting two by adding two to both sides. This keeps the equation balanced and makes the inverse operation visible.",
+      "display_latex": "x - 2 + 2 = 5 + 2",
+      "highlight_terms": ["5 + 2"],
+      "red_terms": ["-2 + 2"],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "simplify-answer",
+      "phase": "calculation",
+      "title": "Find x",
+      "narration_text": "Negative two and positive two cancel; five plus two is seven. Therefore x equals seven. Now check this value in the original equation.",
+      "display_latex": "x = 7",
+      "highlight_terms": ["x = 7"],
+      "red_terms": [],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "substitute-seven",
+      "phase": "calculation",
+      "title": "Substitute into the original",
+      "narration_text": "Substitute seven for x in the original expression, keeping the parentheses and the outside operations in their original order.",
+      "display_latex": "3(7 - 2) + 4 = 19",
+      "highlight_terms": ["7"],
+      "red_terms": [],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "evaluate-parentheses",
+      "phase": "calculation",
+      "title": "Evaluate inside the parentheses",
+      "narration_text": "Evaluate inside the parentheses first: seven minus two is five. The expression becomes three times five, plus four, equals nineteen.",
+      "display_latex": "3(5) + 4 = 19",
+      "highlight_terms": ["5"],
+      "red_terms": [],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "multiply-check",
+      "phase": "calculation",
+      "title": "Multiply",
+      "narration_text": "Multiply three by five to get fifteen. We now have fifteen plus four on the left and nineteen on the right.",
+      "display_latex": "15 + 4 = 19",
+      "highlight_terms": ["15"],
+      "red_terms": [],
+      "visual_action": "transform_matching_tex",
+      "audio_duration_sec": null
+    },
+    {
+      "id": "verify-answer",
+      "phase": "verification",
+      "title": "Verify and box the answer",
+      "narration_text": "Add four to obtain nineteen. Both sides equal nineteen, so the substitution verifies the solution. The answer x equals seven is boxed.",
+      "display_latex": "19 = 19 \\quad \\Rightarrow \\quad x = 7",
+      "highlight_terms": ["x = 7"],
+      "red_terms": [],
       "visual_action": "box_answer",
-      "audio_duration_sec": 9.6
+      "audio_duration_sec": null
     }
   ],
   "verification": {
     "method": "substitute_final_answer",
-    "expression_latex": "2(4) + 3 = 11",
-    "result": "11 = 11",
+    "expression_latex": "3(7 - 2) + 4 = 19",
+    "result": "19 = 19",
     "passed": true
   }
 }

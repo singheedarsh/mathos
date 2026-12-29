@@ -1,39 +1,71 @@
+import json
+
 import httpx
 import pytest
 
-from math_explainer.ai_provider import HTTPJSONProvider, ProviderError
+from math_explainer.ai_provider import GeminiProvider, ProviderError
 
 
-def test_provider_requires_tls_for_remote_endpoints() -> None:
-    with pytest.raises(ProviderError, match="HTTPS"):
-        HTTPJSONProvider("http://api.example.test/math", "token")
-
-
-def test_provider_rejects_credentials_in_endpoint_url() -> None:
-    with pytest.raises(ProviderError, match="absolute URL"):
-        HTTPJSONProvider("https://user:token@api.example.test/math", "token")
-
-
-def test_provider_uses_a_generic_task_json_contract() -> None:
-    requests = []
+def test_gemini_provider_uses_api_key_header_and_parses_json() -> None:
+    result = {"latex": "2x + 3 = 11"}
+    requests: list[httpx.Request] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return httpx.Response(200, json={"result": {"latex": "x + 1"}})
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {"parts": [{"text": json.dumps(result)}]},
+                    }
+                ]
+            },
+        )
 
-    client = httpx.Client(transport=httpx.MockTransport(respond))
-    provider = HTTPJSONProvider(
-        "https://api.example.test/math",
-        "test-token",
-        model="example-model",
-        client=client,
+    provider = GeminiProvider(
+        "secret-key",
+        model="gemini-test",
+        client=httpx.Client(transport=httpx.MockTransport(respond)),
     )
-    assert provider.request("image_to_latex", {"image_base64": "AA=="}) == {
-        "latex": "x + 1"
+
+    assert provider.request(
+        "image_to_latex",
+        {"mime_type": "image/png", "image_base64": "aW1hZ2U="},
+    ) == result
+    assert requests[0].headers["x-goog-api-key"] == "secret-key"
+    assert "secret-key" not in str(requests[0].url)
+    body = json.loads(requests[0].content)
+    assert body["contents"][0]["parts"][1]["inlineData"] == {
+        "mimeType": "image/png",
+        "data": "aW1hZ2U=",
     }
-    assert requests[0].headers["authorization"] == "Bearer test-token"
-    assert requests[0].read().decode() == (
-        '{"task":"image_to_latex","input":{"image_base64":"AA=="},'
-        '"model":"example-model"}'
+
+
+def test_gemini_provider_rejects_non_json_response() -> None:
+    provider = GeminiProvider(
+        "secret-key",
+        client=httpx.Client(
+            transport=httpx.MockTransport(
+                lambda _request: httpx.Response(
+                    200,
+                    json={
+                        "candidates": [
+                            {
+                                "finishReason": "STOP",
+                                "content": {"parts": [{"text": "not json"}]},
+                            }
+                        ]
+                    },
+                )
+            )
+        ),
     )
-    client.close()
+    with pytest.raises(ProviderError, match="no valid JSON"):
+        provider.request("solve", {"problem_latex": "x = 1"})
+
+
+def test_gemini_provider_rejects_missing_api_key() -> None:
+    with pytest.raises(ProviderError, match="GEMINI_API_KEY"):
+        GeminiProvider("")

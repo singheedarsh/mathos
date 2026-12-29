@@ -28,8 +28,8 @@ VERIFIED = "#059669"
 CANCELLED = "#DC2626"
 BUFFER_SEC = 0.4
 MAX_VISIBLE_LINES = 4
-EQUATION_WIDTH = 11.6
-EQUATION_HEIGHT = 4.7
+EQUATION_WIDTH = 11.2
+EQUATION_HEIGHT = 4.4
 
 
 class WhiteboardScene(MovingCameraScene):
@@ -88,14 +88,22 @@ class WhiteboardScene(MovingCameraScene):
                 for term in beat["highlight_terms"]
                 if term and term in beat["display_latex"]
             ]
+            red_terms = [
+                term
+                for term in beat["red_terms"]
+                if term and term in beat["display_latex"]
+            ]
+            isolated = list(dict.fromkeys(red_terms + highlighted))
             color = VERIFIED if index == len(solution["beats"]) - 1 else ACTIVE
             equation = self._mathtex(
                 beat["display_latex"],
                 beat["id"],
-                substrings_to_isolate=highlighted,
+                substrings_to_isolate=isolated,
                 color=INK,
-                font_size=40,
+                font_size=38,
             )
+            for term in red_terms:
+                equation.set_color_by_tex(term, CANCELLED)
             if highlighted:
                 for term in highlighted:
                     equation.set_color_by_tex(term, color)
@@ -127,7 +135,7 @@ class WhiteboardScene(MovingCameraScene):
                 equation_group.add(equation)
                 line_objects.append(equation)
 
-            equation_group.arrange(DOWN, buff=0.35, aligned_edge=LEFT)
+            equation_group.arrange(DOWN, buff=0.55, aligned_edge=LEFT)
             if equation_group.width > EQUATION_WIDTH:
                 equation_group.scale_to_fit_width(EQUATION_WIDTH)
             if equation_group.height > EQUATION_HEIGHT:

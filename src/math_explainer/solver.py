@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
 from math_explainer.ai_provider import AIProvider
-from math_explainer.models import SolutionError, validate_solution
+from math_explainer.models import SCHEMA_PATH, SolutionError, validate_solution
 
 
 class SolverError(ValueError):
@@ -105,14 +106,17 @@ def generate_solution(problem_latex: str, provider: AIProvider) -> dict[str, Any
         "solve",
         {
             "problem_latex": problem_latex,
+            "solution_schema": json.loads(SCHEMA_PATH.read_text(encoding="utf-8")),
             "requirements": [
-                "Show a concise, correct educational derivation in ordered beats.",
-                "Use one display_latex expression per beat and concise narration.",
-                "Include intermediate algebra and a final substitution check.",
-                "Return only the solution JSON fields defined by schema version 1.0.",
+                "Make a detailed 60-180 second teacher-style narrated lesson, normally 150-300 words.",
+                "Use at least five beats and obey the supplied JSON Schema exactly.",
+                "Beat one reads the problem aloud, says what is being found, and names relevant rules or formulas.",
+                "Give every algebraic or arithmetic move its own beat; do not skip cancellation or simplification lines.",
+                "For each operation, explain why it preserves equality and what changed.",
+                "Use one intermediate equation line per beat, blue highlight_terms for active terms, and red red_terms for cancellations.",
+                "Morph consecutive equations with transform_matching_tex where possible.",
+                "Make the final beat substitute the answer into the original problem, evaluate both sides, and use box_answer.",
                 "Copy the supplied problem exactly into problem_latex; do not alter it.",
-                "Use visual_action values write, write_then_highlight, "
-                "transform_matching_tex, cancel, or box_answer.",
                 "Set audio_duration_sec to null in every generated beat.",
             ],
         },
@@ -132,6 +136,11 @@ def generate_solution(problem_latex: str, provider: AIProvider) -> dict[str, Any
         raise SolverError(
             "Final-answer substitution failed independent verification: " + result
         )
+    phases = [beat["phase"] for beat in solution["beats"]]
+    if phases[0] != "introduction" or phases[-1] != "verification":
+        raise SolverError("Detailed lesson must start with an introduction and end with verification.")
+    if any(phase not in {"concept", "calculation"} for phase in phases[1:-1]):
+        raise SolverError("Every middle beat must contain a concept or calculation.")
     solution["verification"] = {
         "method": "local_symbolic_substitution",
         "expression_latex": solution["verification"]["expression_latex"],

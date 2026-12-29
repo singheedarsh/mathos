@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_example_matches_the_contract() -> None:
     solution = load_solution(ROOT / "examples" / "solution.json")
     assert solution["verification"]["passed"] is True
-    assert len(solution["beats"]) == 1
+    assert len(solution["beats"]) >= 5
+    assert solution["beats"][0]["phase"] == "introduction"
+    assert solution["beats"][-1]["phase"] == "verification"
 
 
 def test_rejects_failed_verification() -> None:
@@ -33,7 +35,7 @@ def test_rejects_non_finite_audio_timing(tmp_path: Path) -> None:
     path.write_text(
         (ROOT / "examples" / "solution.json")
         .read_text()
-        .replace("9.6", "NaN")
+        .replace('"audio_duration_sec": null', '"audio_duration_sec": NaN', 1)
     )
     with pytest.raises(SolutionError, match="Invalid JSON numeric constant"):
         load_solution(path)

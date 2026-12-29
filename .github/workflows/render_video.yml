@@ -3,8 +3,20 @@ name: Render math explainer
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Use OCR to review a photo, or render an explainer."
+        required: true
+        default: render
+        type: choice
+        options:
+          - render
+          - ocr
       problem_text:
-        description: "Paste a math problem (leave blank to render the sample). For photos, open an issue and add the render-video label."
+        description: "Paste the math problem or corrected LaTeX."
+        required: false
+        type: string
+      image_base64:
+        description: "Optional compressed JPEG for OCR (the phone UI supplies this)."
         required: false
         type: string
   issues:
@@ -51,15 +63,17 @@ jobs:
       - name: Validate the example contract
         run: python -c "from pathlib import Path; from math_explainer.models import load_solution; print('Validated', len(load_solution(Path('examples/solution.json'))['beats']), 'sample beat(s)')"
 
-      - name: Render and assemble MP4
+      - name: Solve, narrate, render, and assemble
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_LABEL: ${{ github.event.label.name }}
+          INPUT_MODE: ${{ inputs.mode }}
           INPUT_PROBLEM_TEXT: ${{ inputs.problem_text }}
-          MATH_EXPLAINER_API_URL: ${{ vars.MATH_EXPLAINER_API_URL }}
-          MATH_EXPLAINER_API_KEY: ${{ secrets.MATH_EXPLAINER_API_KEY }}
-          MATH_EXPLAINER_MODEL: ${{ vars.MATH_EXPLAINER_MODEL }}
+          INPUT_IMAGE_BASE64: ${{ inputs.image_base64 }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          EDGE_TTS_VOICE: ${{ vars.EDGE_TTS_VOICE || 'en-US-AriaNeural' }}
         shell: bash
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "issues" ]]; then
@@ -68,14 +82,22 @@ jobs:
             else
               python -m math_explainer.cli --issue-number "${ISSUE_NUMBER}"
             fi
+          elif [[ "${INPUT_MODE}" == "ocr" ]]; then
+            if [[ -z "${INPUT_IMAGE_BASE64}" ]]; then
+              echo "::error::Select an image in the phone UI before requesting OCR."
+              exit 1
+            fi
+            python -m math_explainer.cli --image-base64 "${INPUT_IMAGE_BASE64}" --ocr-only
           elif [[ -n "${INPUT_PROBLEM_TEXT}" ]]; then
             python -m math_explainer.cli --text "${INPUT_PROBLEM_TEXT}"
+          elif [[ -n "${INPUT_IMAGE_BASE64}" ]]; then
+            python -m math_explainer.cli --image-base64 "${INPUT_IMAGE_BASE64}"
           else
-            python -m math_explainer.cli --demo --no-tts
+            python -m math_explainer.cli --demo
           fi
 
       - name: Upload reviewed OCR transcription
-        if: success() && github.event_name == 'issues' && github.event.label.name == 'transcribe-problem'
+        if: success() && ((github.event_name == 'issues' && github.event.label.name == 'transcribe-problem') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'ocr'))
         uses: actions/upload-artifact@v4
         with:
           name: math-explainer-ocr-${{ github.run_number }}
@@ -84,7 +106,7 @@ jobs:
           retention-days: 7
 
       - name: Upload MP4 and subtitles
-        if: success() && (github.event_name != 'issues' || github.event.label.name == 'render-video')
+        if: success() && ((github.event_name == 'issues' && github.event.label.name == 'render-video') || (github.event_name == 'workflow_dispatch' && inputs.mode != 'ocr'))
         id: video-artifact
         uses: actions/upload-artifact@v4
         with:
@@ -96,7 +118,7 @@ jobs:
           retention-days: 7
 
       - name: Add artifact link to the run summary
-        if: success() && (github.event_name != 'issues' || github.event.label.name == 'render-video')
+        if: success() && ((github.event_name == 'issues' && github.event.label.name == 'render-video') || (github.event_name == 'workflow_dispatch' && inputs.mode != 'ocr'))
         env:
           ARTIFACT_URL: ${{ steps.video-artifact.outputs.artifact-url }}
         run: |

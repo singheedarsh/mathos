@@ -12,11 +12,12 @@ from math_explainer.subtitles import write_srt
 LOGGER = logging.getLogger(__name__)
 VOICE = "en-US-AriaNeural"
 BUFFER_SEC = 0.4
+MIN_LESSON_SEC = 60.0
+MAX_LESSON_SEC = 180.0
 
 
-def _fallback_duration(text: str) -> float:
-    word_count = len(text.split())
-    return max(1.8, round(word_count / 2.5, 2))
+class TTSError(RuntimeError):
+    """Edge TTS or audio measurement failed; no silent substitute is produced."""
 
 
 def measure_audio_duration(path: Path) -> float:
@@ -42,57 +43,15 @@ def measure_audio_duration(path: Path) -> float:
             return duration
         raise ValueError("ffprobe returned a non-positive duration.")
     except (OSError, subprocess.SubprocessError, ValueError):
-        from mutagen import File as MutagenFile
+        try:
+            from mutagen import File as MutagenFile
 
-        audio = MutagenFile(path)
+            audio = MutagenFile(path)
+        except (OSError, ValueError) as exc:
+            raise TTSError(f"Could not measure TTS audio {path}: {exc}") from exc
         if audio is None or audio.info is None or audio.info.length <= 0:
-            raise RuntimeError(f"Cannot measure generated audio duration: {path}")
+            raise TTSError(f"Could not measure a positive duration for TTS audio {path}.")
         return float(audio.info.length)
-
-
-def _write_silence(path: Path, duration: float) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-f",
-                "lavfi",
-                "-i",
-                "anullsrc=r=24000:cl=mono",
-                "-t",
-                f"{duration:.3f}",
-                "-c:a",
-                "libmp3lame",
-                "-b:a",
-                "64k",
-                str(path),
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=max(30, int(duration) + 10),
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        details = exc.stderr.strip() if isinstance(exc, subprocess.CalledProcessError) else str(exc)
-        raise RuntimeError(f"Could not create silent fallback audio: {details}") from exc
-
-
-def _network_exception_types() -> tuple[type[BaseException], ...]:
-    import aiohttp
-    import edge_tts
-
-    return (
-        aiohttp.ClientError,
-        OSError,
-        TimeoutError,
-        asyncio.TimeoutError,
-        edge_tts.exceptions.NoAudioReceived,
-    )
 
 
 async def _synthesize(text: str, voice: str, path: Path) -> None:
@@ -107,36 +66,43 @@ def generate_audio(
     solution_path: Path,
     srt_path: Path,
     voice: str = VOICE,
-    silent_timed: bool = False,
 ) -> dict[str, Path]:
     audio_dir.mkdir(parents=True, exist_ok=True)
     audio_paths: dict[str, Path] = {}
     for beat in solution["beats"]:
         path = audio_dir / f"{beat['id']}.mp3"
         audio_paths[beat["id"]] = path
-        if silent_timed:
-            duration = beat["audio_duration_sec"] or _fallback_duration(
-                beat["narration_text"]
-            )
-            _write_silence(path, duration)
-            beat["audio_duration_sec"] = duration
-            LOGGER.info("Using explicitly requested silent timing for beat %s.", beat["id"])
-            continue
-
         try:
             asyncio.run(_synthesize(beat["narration_text"], voice, path))
-        except _network_exception_types() as exc:
-            LOGGER.warning(
-                "TTS network failure for beat %s (%s); using silent-timed fallback.",
-                beat["id"],
-                exc,
-            )
-            duration = _fallback_duration(beat["narration_text"])
-            _write_silence(path, duration)
-            beat["audio_duration_sec"] = duration
-        else:
+            if not path.is_file() or path.stat().st_size == 0:
+                raise TTSError("Edge TTS returned without writing an audio file.")
             beat["audio_duration_sec"] = measure_audio_duration(path)
+        except Exception as exc:
+            raise TTSError(
+                f"edge-tts failed for beat {beat['id']} using voice {voice}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+        LOGGER.info(
+            "TTS beat=%s voice=%s measured_audio_duration_sec=%.3f",
+            beat["id"],
+            voice,
+            beat["audio_duration_sec"],
+        )
 
+    total_duration = sum(beat["audio_duration_sec"] for beat in solution["beats"])
+    if not MIN_LESSON_SEC <= total_duration <= MAX_LESSON_SEC:
+        raise TTSError(
+            f"Measured lesson narration is {total_duration:.1f} seconds; "
+            f"required duration is {MIN_LESSON_SEC:.0f}-{MAX_LESSON_SEC:.0f} seconds. "
+            "Expand or shorten the explanation and render again."
+        )
+    solution["estimated_duration_sec"] = round(total_duration, 1)
     write_solution(solution, solution_path)
     write_srt(solution, srt_path, BUFFER_SEC)
+    LOGGER.info(
+        "TTS complete: %d voiced beats, total=%.3f sec, voice=%s",
+        len(audio_paths),
+        total_duration,
+        voice,
+    )
     return audio_paths

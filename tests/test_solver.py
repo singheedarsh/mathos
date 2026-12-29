@@ -1,6 +1,31 @@
+import json
+from pathlib import Path
+
 import pytest
 
-from math_explainer.solver import SolverError, verify_substitution
+from math_explainer.solver import (
+    SolverError,
+    generate_solution,
+    verify_substitution,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ExampleProvider:
+    def request(self, task: str, payload: dict) -> dict:
+        assert task == "solve"
+        assert len(payload["requirements"]) >= 5
+        return json.loads((ROOT / "examples" / "solution.json").read_text())
+
+
+def test_solver_returns_detailed_multi_beat_lesson() -> None:
+    solution = generate_solution("3(x - 2) + 4 = 19", ExampleProvider())
+    assert len(solution["beats"]) >= 10
+    assert solution["beats"][0]["phase"] == "introduction"
+    assert solution["beats"][-1]["phase"] == "verification"
+    assert solution["verification"]["passed"] is True
+    assert solution["verification"]["result"] == "19 = 19"
 
 
 def test_verifies_a_correct_linear_solution() -> None:

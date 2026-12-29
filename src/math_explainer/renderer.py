@@ -43,7 +43,7 @@ def render_video(
     env = os.environ.copy()
     env["MATH_EXPLAINER_SOLUTION"] = str(solution_path.resolve())
     env["MATH_EXPLAINER_LOGS"] = str(logs_dir.resolve())
-    env.pop("MATH_EXPLAINER_API_KEY", None)
+    env.pop("GEMINI_API_KEY", None)
     env.pop("GITHUB_TOKEN", None)
     try:
         result = subprocess.run(

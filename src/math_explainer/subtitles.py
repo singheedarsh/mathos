@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from textwrap import fill
 from typing import Any
 
 
@@ -23,7 +24,7 @@ def write_srt(solution: dict[str, Any], path: Path, buffer_sec: float = 0.4) -> 
             [
                 str(index),
                 f"{_timestamp(timeline)} --> {_timestamp(timeline + duration)}",
-                beat["narration_text"].replace("\n", " ").strip(),
+                fill(" ".join(beat["narration_text"].split()), width=58),
                 "",
             ]
         )

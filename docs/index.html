@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f9fc">
+  <title>Math Explainer</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f7f9fc;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100% - 28px, 760px); margin: 24px auto 56px; }
+    h1 { margin-bottom: 4px; font-size: clamp(1.7rem, 5vw, 2.4rem); }
+    h2 { margin: 0 0 12px; font-size: 1.15rem; }
+    p { margin: 8px 0 14px; }
+    .card { margin: 16px 0; padding: 18px; border: 1px solid #dce3ed; border-radius: 14px; background: white; }
+    label { display: block; margin: 12px 0 5px; font-weight: 650; }
+    input, textarea, button { width: 100%; font: inherit; }
+    input, textarea { padding: 11px 12px; border: 1px solid #aeb9c9; border-radius: 8px; background: #fff; }
+    textarea { min-height: 120px; resize: vertical; }
+    button { min-height: 46px; margin-top: 12px; border: 0; border-radius: 8px; color: white; background: #1d4ed8; font-weight: 700; cursor: pointer; }
+    button.secondary { color: #17336f; background: #e7efff; }
+    button:disabled { opacity: .58; cursor: wait; }
+    .notice { padding: 12px; border-left: 4px solid #d97706; border-radius: 5px; background: #fff7e8; }
+    .hint, #status { color: #44536a; }
+    #status { min-height: 1.5em; overflow-wrap: anywhere; }
+    #photo-preview { display: none; width: min(100%, 520px); margin: 12px auto 0; border-radius: 8px; }
+    video { display: none; width: 100%; margin-top: 14px; background: #101828; border-radius: 10px; }
+    a.download { display: none; margin-top: 12px; color: #1d4ed8; font-weight: 700; }
+    @media (min-width: 640px) { .card { padding: 24px; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Math Explainer</h1>
+  <p>Turn a photo or typed problem into a narrated, captioned whiteboard lesson.</p>
+  <p class="notice"><strong>Privacy:</strong> the GitHub token is stored only in this browser's localStorage and sent directly to GitHub. Use a fine-grained token limited to this repository with Actions read/write access. Your problem text and uploaded image are sent to Gemini through GitHub Actions.</p>
+
+  <section class="card" aria-labelledby="setup-title">
+    <h2 id="setup-title">Connect to GitHub</h2>
+    <label for="repository">Repository (owner/name)</label>
+    <input id="repository" autocomplete="off" value="singheedarsh/mathos">
+    <label for="token">Fine-grained GitHub token</label>
+    <input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
+    <button id="save-token" class="secondary" type="button">Save token on this device</button>
+    <p class="hint">The page has no third-party scripts. Clear the token field and save to remove the locally stored token.</p>
+  </section>
+
+  <section class="card" aria-labelledby="problem-title">
+    <h2 id="problem-title">Add a problem</h2>
+    <label for="photo">Take or choose a photo</label>
+    <input id="photo" type="file" accept="image/*" capture="environment">
+    <img id="photo-preview" alt="Selected math problem preview">
+    <button id="recognize" class="secondary" type="button">Read photo with OCR</button>
+    <label for="problem">Extracted or typed math problem</label>
+    <textarea id="problem" placeholder="For example: 3(x - 2) + 4 = 19"></textarea>
+    <p class="hint">Review and correct minus signs, fractions, and grouping before rendering.</p>
+    <button id="render" type="button">Render math explainer</button>
+  </section>
+
+  <section class="card" aria-labelledby="result-title" aria-live="polite">
+    <h2 id="result-title">Workflow</h2>
+    <p id="status">Ready. Choose a photo or enter a problem.</p>
+    <video id="video" controls playsinline></video>
+    <a id="download" class="download">Download the finished MP4</a>
+  </section>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const repo = $("repository");
+  const token = $("token");
+  const photo = $("photo");
+  const preview = $("photo-preview");
+  const problem = $("problem");
+  const status = $("status");
+  const recognize = $("recognize");
+  const render = $("render");
+  const video = $("video");
+  const download = $("download");
+  let photoFile = null;
+  let videoUrl = null;
+  const workflow = "render_video.yml";
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  token.value = localStorage.getItem("mathos.githubToken") || "";
+  repo.value = localStorage.getItem("mathos.repository") || repo.value;
+  $("save-token").addEventListener("click", () => {
+    const value = token.value.trim();
+    if (value) localStorage.setItem("mathos.githubToken", value);
+    else localStorage.removeItem("mathos.githubToken");
+    localStorage.setItem("mathos.repository", repo.value.trim());
+    status.textContent = value ? "Token saved in this browser." : "Saved token removed.";
+  });
+
+  function setBusy(busy, message) {
+    recognize.disabled = busy;
+    render.disabled = busy;
+    status.textContent = message;
+  }
+
+  function connection() {
+    const repository = repo.value.trim();
+    const key = token.value.trim();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new Error("Enter a repository as owner/name.");
+    if (!key) throw new Error("Enter and save a fine-grained GitHub token first.");
+    localStorage.setItem("mathos.repository", repository);
+    return { repository, key };
+  }
+
+  async function github(path, options = {}) {
+    const { repository, key } = connection();
+    const response = await fetch(`https://api.github.com/repos/${repository}${path}`, {
+      ...options,
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${key}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...options.headers
+      }
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(`GitHub API ${response.status}: ${detail.slice(0, 500)}`);
+    }
+    return response;
+  }
+
+  async function compressedImage(file) {
+    const image = await createImageBitmap(file);
+    for (const width of [1200, 960, 800, 640, 512]) {
+      const scale = Math.min(1, width / image.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      for (const quality of [.72, .62, .52, .42]) {
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (blob && blob.size <= 35_000) {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error("Could not encode the selected photo."));
+            reader.readAsDataURL(blob);
+          });
+          image.close();
+          return dataUrl.split(",", 2)[1];
+        }
+      }
+    }
+    image.close();
+    throw new Error("The photo could not be compressed small enough. Try a closer, well-lit crop.");
+  }
+
+  async function dispatch(mode, text = "", image = "") {
+    connection();
+    const beforeResponse = await github(`/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=10`);
+    const before = await beforeResponse.json();
+    const previousIds = new Set(before.workflow_runs.map((item) => item.id));
+    await github(`/actions/workflows/${workflow}/dispatches`, {
+      method: "POST",
+      body: JSON.stringify({
+        ref: "main",
+        inputs: { mode, problem_text: text, image_base64: image }
+      })
+    });
+    setBusy(true, "Workflow queued. Waiting for GitHub Actions…");
+    const deadline = Date.now() + 45 * 60_000;
+    let run = null;
+    while (Date.now() < deadline && !run) {
+      await sleep(4000);
+      const response = await github(`/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=10`);
+      const payload = await response.json();
+      run = payload.workflow_runs.find((item) =>
+        item.event === "workflow_dispatch" &&
+        !previousIds.has(item.id) &&
+        item.head_branch === "main"
+      ) || null;
+    }
+    if (!run) throw new Error("Timed out waiting for the workflow to start.");
+    while (run.status !== "completed" && Date.now() < deadline) {
+      status.textContent = `GitHub Actions: ${run.status}${run.conclusion ? ` (${run.conclusion})` : ""} — run #${run.run_number}`;
+      await sleep(6000);
+      const response = await github(`/actions/runs/${run.id}`);
+      run = await response.json();
+    }
+    if (run.status !== "completed") throw new Error("The workflow exceeded the 45-minute browser wait.");
+    if (run.conclusion !== "success") {
+      throw new Error(`Workflow run #${run.run_number} ended: ${run.conclusion}. Open the run in GitHub Actions for logs.`);
+    }
+    return run;
+  }
+
+  async function artifactFile(runId, suffix, filename) {
+    const response = await github(`/actions/runs/${runId}/artifacts`);
+    const payload = await response.json();
+    const artifact = payload.artifacts.find((item) => item.name.startsWith(suffix));
+    if (!artifact) throw new Error(`The workflow succeeded but its ${suffix} artifact was not found.`);
+    const zipResponse = await github(`/actions/artifacts/${artifact.id}/zip`);
+    const bytes = new Uint8Array(await zipResponse.arrayBuffer());
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let eocd = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65_557); i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error("GitHub returned an unreadable artifact ZIP.");
+    const count = view.getUint16(eocd + 10, true);
+    let offset = view.getUint32(eocd + 16, true);
+    for (let i = 0; i < count; i++) {
+      if (view.getUint32(offset, true) !== 0x02014b50) throw new Error("Artifact ZIP directory is invalid.");
+      const method = view.getUint16(offset + 10, true);
+      const size = view.getUint32(offset + 20, true);
+      const nameLength = view.getUint16(offset + 28, true);
+      const extraLength = view.getUint16(offset + 30, true);
+      const commentLength = view.getUint16(offset + 32, true);
+      const localOffset = view.getUint32(offset + 42, true);
+      const name = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLength));
+      if (name.endsWith(filename)) {
+        const localName = view.getUint16(localOffset + 26, true);
+        const localExtra = view.getUint16(localOffset + 28, true);
+        const start = localOffset + 30 + localName + localExtra;
+        const data = bytes.slice(start, start + size);
+        if (method === 0) return data;
+        if (method !== 8 || !("DecompressionStream" in window)) {
+          throw new Error("This browser cannot unpack the compressed artifact. Download it from the Actions run instead.");
+        }
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      }
+      offset += 46 + nameLength + extraLength + commentLength;
+    }
+    throw new Error(`Could not find ${filename} in the workflow artifact.`);
+  }
+
+  photo.addEventListener("change", () => {
+    photoFile = photo.files?.[0] || null;
+    if (preview.src) URL.revokeObjectURL(preview.src);
+    if (photoFile) {
+      preview.src = URL.createObjectURL(photoFile);
+      preview.style.display = "block";
+    } else {
+      preview.removeAttribute("src");
+      preview.style.display = "none";
+    }
+  });
+
+  recognize.addEventListener("click", async () => {
+    try {
+      if (!photoFile) throw new Error("Choose a photo first.");
+      setBusy(true, "Compressing photo for cloud OCR…");
+      const encoded = await compressedImage(photoFile);
+      const run = await dispatch("ocr", "", encoded);
+      setBusy(true, "Downloading OCR transcription for review…");
+      const tex = await artifactFile(run.id, "math-explainer-ocr-", "recognized_problem.tex");
+      problem.value = new TextDecoder().decode(tex).trim();
+      setBusy(false, "OCR complete. Review or correct the math, then render the explainer.");
+    } catch (error) {
+      setBusy(false, error.message || String(error));
+    }
+  });
+
+  render.addEventListener("click", async () => {
+    try {
+      const text = problem.value.trim();
+      if (!text) throw new Error("Enter a math problem or recognize one from a photo first.");
+      if (text.length > 12000) throw new Error("Keep the problem text under 12,000 characters.");
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+      videoUrl = null;
+      video.removeAttribute("src");
+      video.style.display = "none";
+      download.style.display = "none";
+      const run = await dispatch("render", text);
+      setBusy(true, "Downloading the finished MP4…");
+      const mp4 = await artifactFile(run.id, "math-explainer-", ".mp4");
+      videoUrl = URL.createObjectURL(new Blob([mp4], { type: "video/mp4" }));
+      video.src = videoUrl;
+      video.style.display = "block";
+      download.href = videoUrl;
+      download.download = "math-explainer.mp4";
+      download.style.display = "inline-block";
+      setBusy(false, `Ready — Actions run #${run.run_number}. Play or download the video below.`);
+    } catch (error) {
+      setBusy(false, error.message || String(error));
+    }
+  });
+})();
+</script>
+</body>
+</html>

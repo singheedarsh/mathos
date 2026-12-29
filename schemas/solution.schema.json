@@ -7,6 +7,7 @@
     "schema_version",
     "problem_latex",
     "final_answer_latex",
+    "estimated_duration_sec",
     "beats",
     "verification"
   ],
@@ -24,19 +25,26 @@
       "minLength": 1,
       "maxLength": 4000
     },
+    "estimated_duration_sec": {
+      "type": "number",
+      "minimum": 60,
+      "maximum": 180
+    },
     "beats": {
       "type": "array",
-      "minItems": 1,
-      "maxItems": 40,
+      "minItems": 5,
+      "maxItems": 24,
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "id",
+          "phase",
           "title",
           "narration_text",
           "display_latex",
           "highlight_terms",
+          "red_terms",
           "visual_action",
           "audio_duration_sec"
         ],
@@ -44,6 +52,9 @@
           "id": {
             "type": "string",
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+          },
+          "phase": {
+            "enum": ["introduction", "concept", "calculation", "verification"]
           },
           "title": {
             "type": "string",
@@ -69,17 +80,30 @@
               "maxLength": 100
             }
           },
+          "red_terms": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
           "visual_action": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
+            "enum": [
+              "write",
+              "write_then_highlight",
+              "transform_matching_tex",
+              "cancel",
+              "box_answer"
+            ]
           },
           "audio_duration_sec": {
             "oneOf": [
               {
                 "type": "number",
                 "exclusiveMinimum": 0,
-                "maximum": 600
+                "maximum": 180
               },
               {
                 "type": "null"
