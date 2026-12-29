@@ -131,6 +131,8 @@ jobs:
         if: success() && ((github.event_name == 'issues' && github.event.label.name == 'render-video') || (github.event_name == 'workflow_dispatch' && inputs.mode != 'ocr'))
         env:
           ARTIFACT_URL: ${{ steps.video-artifact.outputs.artifact-url }}
+          INPUT_PROBLEM_TEXT: ${{ inputs.problem_text }}
+          INPUT_IMAGE_BASE64: ${{ inputs.image_base64 }}
         run: |
           {
             echo "## Math explainer ready"
@@ -143,9 +145,6 @@ jobs:
             echo
             echo "[Download video artifact](${ARTIFACT_URL})"
           } >> "${GITHUB_STEP_SUMMARY}"
-        env:
-          INPUT_PROBLEM_TEXT: ${{ inputs.problem_text }}
-          INPUT_IMAGE_BASE64: ${{ inputs.image_base64 }}
 
       - name: Upload failure diagnostics
         if: failure()

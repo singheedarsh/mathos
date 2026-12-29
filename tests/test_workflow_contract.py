@@ -18,6 +18,13 @@ def test_phone_ui_dispatch_inputs_match_render_workflow() -> None:
     assert actual == expected
 
 
+def test_workflow_steps_do_not_repeat_environment_mappings() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "render_video.yml").read_text()
+    steps = re.split(r"^      - name:", workflow, flags=re.MULTILINE)[1:]
+    for step in steps:
+        assert len(re.findall(r"^        env:", step, re.MULTILINE)) <= 1
+
+
 def test_checked_in_example_is_explicitly_a_sample_not_live_solve() -> None:
     cli = (ROOT / "src" / "math_explainer" / "cli.py").read_text()
     readme = (ROOT / "README.md").read_text()
