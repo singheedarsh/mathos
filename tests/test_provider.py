@@ -66,6 +66,36 @@ def test_gemini_provider_rejects_non_json_response() -> None:
         provider.request("solve", {"problem_latex": "x = 1"})
 
 
+def test_gemini_provider_retries_transient_service_errors() -> None:
+    attempts = 0
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(503, json={"error": {"message": "try again"}})
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {"parts": [{"text": '{"ok": true}'}]},
+                    }
+                ]
+            },
+        )
+
+    provider = GeminiProvider(
+        "secret-key",
+        client=httpx.Client(transport=httpx.MockTransport(respond)),
+    )
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr("math_explainer.ai_provider.time.sleep", lambda _seconds: None)
+        assert provider.request("solve", {"problem_latex": "x = 1"}) == {"ok": True}
+    assert attempts == 2
+
+
 def test_gemini_provider_rejects_missing_api_key() -> None:
     with pytest.raises(ProviderError, match="GEMINI_API_KEY"):
         GeminiProvider("")

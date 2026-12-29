@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -10,6 +12,9 @@ import httpx
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_MODEL = "gemini-3.8-flash"
+RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+MAX_ATTEMPTS = 3
+LOGGER = logging.getLogger(__name__)
 
 TEACHER_SYSTEM_PROMPT = """You are a patient, precise mathematics teacher writing a spoken
 whiteboard lesson for a learner. Produce student-facing explanations, not hidden
@@ -123,17 +128,38 @@ class GeminiProvider(AIProvider):
         }
         client = self._client or httpx.Client(timeout=120, follow_redirects=False)
         try:
-            response = client.post(
-                self.url,
-                json=body,
-                headers={
-                    "Accept": "application/json",
-                    "Content-Type": "application/json",
-                    "x-goog-api-key": self.api_key,
-                },
-            )
-            response.raise_for_status()
-            envelope = response.json()
+            for attempt in range(MAX_ATTEMPTS):
+                response = client.post(
+                    self.url,
+                    json=body,
+                    headers={
+                        "Accept": "application/json",
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": self.api_key,
+                    },
+                )
+                if (
+                    response.status_code in RETRYABLE_STATUSES
+                    and attempt < MAX_ATTEMPTS - 1
+                ):
+                    try:
+                        delay = float(response.headers.get("Retry-After", 2**attempt))
+                    except ValueError:
+                        delay = float(2**attempt)
+                    delay = min(max(delay, 0), 30)
+                    LOGGER.warning(
+                        "Gemini %s returned HTTP %d; retry %d/%d in %.1f seconds.",
+                        task,
+                        response.status_code,
+                        attempt + 1,
+                        MAX_ATTEMPTS - 1,
+                        delay,
+                    )
+                    time.sleep(delay)
+                    continue
+                response.raise_for_status()
+                envelope = response.json()
+                break
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             detail = _safe_error_message(exc.response)
