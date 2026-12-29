@@ -184,7 +184,14 @@ def run(args: argparse.Namespace) -> Path:
         args.logs_dir / f"{problem_slug}-manim",
     )
     final_video = output_base.with_suffix(".mp4")
-    assemble_video(solution, video_path, audio_paths, srt_path, final_video)
+    assemble_video(
+        solution,
+        video_path,
+        audio_paths,
+        srt_path,
+        final_video,
+        args.logs_dir,
+    )
     LOGGER.info(
         "Created %s with %d beats and %.2f seconds of video time.",
         final_video,
