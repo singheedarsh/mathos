@@ -124,15 +124,9 @@ pytest
 python -m math_explainer.cli --demo --no-tts
 ```
 
-Text and image inputs need the configured provider variables:
-
-```bash
-export MATH_EXPLAINER_API_URL='https://your-provider.example/api'
-export MATH_EXPLAINER_API_KEY='...'
-python -m math_explainer.cli --text 'Solve 2x + 3 = 11'
-python -m math_explainer.cli --image input/problem.png
-```
-
-The CLI also accepts `--corrected-text` to bypass OCR and use hand-corrected
-LaTeX directly. Generated files are ignored by Git; do not commit issue images
-or generated videos.
+Text and image inputs use the configured provider from the GitHub Actions
+workflow. Keep API keys only in repository Actions Secrets; do not export them
+in a shell or put them in the devcontainer. The CLI also accepts
+`--corrected-text` to bypass OCR and use hand-corrected LaTeX directly.
+Generated files are ignored by Git; do not commit issue images or generated
+videos.
