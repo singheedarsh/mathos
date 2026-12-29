@@ -60,10 +60,11 @@ then correct the issue and apply `render-video`.
 
 ## Diagnostics and development
 
-Failed runs upload `logs/`, including the exact failing `MathTex` expression
-and Manim output, as a debug artifact. Gemini API failures and Edge TTS failures
-are surfaced as explicit workflow errors. Final MP4 audio codec, duration, and
-volume measurements are written to `logs/audio-analysis.log`.
+Failed runs upload `logs/`, including `math-explainer.log`, the exact failing
+`MathTex` expression, and Manim output, as a debug artifact. Gemini API failures
+and Edge TTS failures are surfaced as explicit workflow errors. Final MP4 audio
+codec, duration, and volume measurements are written to
+`logs/audio-analysis.log`.
 
 Use a Codespace/devcontainer or GitHub Actions for heavy rendering. The
 devcontainer and workflow install Python 3.12, Manim Community Edition, the

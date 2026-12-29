@@ -238,13 +238,18 @@ def run_ocr_only(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    args.logs_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,
         format="%(levelname)s %(name)s: %(message)s",
-        handlers=[logging.StreamHandler(sys.stderr)],
+        force=True,
+        handlers=[
+            logging.StreamHandler(sys.stderr),
+            logging.FileHandler(args.logs_dir / "math-explainer.log", encoding="utf-8"),
+        ],
     )
-    parser = _parser()
-    args = parser.parse_args(argv)
     try:
         if args.ocr_only:
             return run_ocr_only(args)
