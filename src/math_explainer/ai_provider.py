@@ -142,11 +142,12 @@ class GeminiProvider(AIProvider):
                     response.status_code in RETRYABLE_STATUSES
                     and attempt < MAX_ATTEMPTS - 1
                 ):
+                    backoff = float(min(2**attempt, 30))
                     try:
-                        delay = float(response.headers.get("Retry-After", 2**attempt))
+                        retry_after = float(response.headers.get("Retry-After", 0))
                     except ValueError:
-                        delay = float(2**attempt)
-                    delay = min(max(delay, 0), 30)
+                        retry_after = 0
+                    delay = min(max(backoff, retry_after), 30)
                     LOGGER.warning(
                         "Gemini %s returned HTTP %d; retry %d/%d in %.1f seconds.",
                         task,
@@ -196,6 +197,9 @@ class GeminiProvider(AIProvider):
         if not isinstance(result, dict):
             raise ProviderError("Gemini response must be a JSON object.")
         return result
+
+    def with_model(self, model: str) -> GeminiProvider:
+        return GeminiProvider(self.api_key, model, self._client)
 
 
 def _safe_error_message(response: httpx.Response) -> str:

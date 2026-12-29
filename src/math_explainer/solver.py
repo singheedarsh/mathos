@@ -1,15 +1,23 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any
 
-from math_explainer.ai_provider import AIProvider
+from math_explainer.ai_provider import AIProvider, GeminiProvider, ProviderError
 from math_explainer.models import SCHEMA_PATH, SolutionError, validate_solution
 
 
 class SolverError(ValueError):
     """The solver response is incomplete or fails independent verification."""
+
+
+LOGGER = logging.getLogger(__name__)
+FALLBACK_MODELS = {
+    "gemini-3.8-flash": "gemini-3.6-flash",
+    "gemini-3.6-flash": "gemini-3.8-flash",
+}
 
 
 def _grouped_latex_to_sympy(expression: str) -> str:
@@ -102,25 +110,38 @@ def _normalize_problem(value: str) -> str:
 
 
 def generate_solution(problem_latex: str, provider: AIProvider) -> dict[str, Any]:
-    response = provider.request(
-        "solve",
-        {
-            "problem_latex": problem_latex,
-            "solution_schema": json.loads(SCHEMA_PATH.read_text(encoding="utf-8")),
-            "requirements": [
-                "Make a detailed 60-180 second teacher-style narrated lesson, normally 150-300 words.",
-                "Use at least five beats and obey the supplied JSON Schema exactly.",
-                "Beat one reads the problem aloud, says what is being found, and names relevant rules or formulas.",
-                "Give every algebraic or arithmetic move its own beat; do not skip cancellation or simplification lines.",
-                "For each operation, explain why it preserves equality and what changed.",
-                "Use one intermediate equation line per beat, blue highlight_terms for active terms, and red red_terms for cancellations.",
-                "Morph consecutive equations with transform_matching_tex where possible.",
-                "Make the final beat substitute the answer into the original problem, evaluate both sides, and use box_answer.",
-                "Copy the supplied problem exactly into problem_latex; do not alter it.",
-                "Set audio_duration_sec to null in every generated beat.",
-            ],
-        },
-    )
+    payload = {
+        "problem_latex": problem_latex,
+        "solution_schema": json.loads(SCHEMA_PATH.read_text(encoding="utf-8")),
+        "requirements": [
+            "Make a detailed 60-180 second teacher-style narrated lesson, normally 150-300 words.",
+            "Use at least five beats and obey the supplied JSON Schema exactly.",
+            "Beat one reads the problem aloud, says what is being found, and names relevant rules or formulas.",
+            "Give every algebraic or arithmetic move its own beat; do not skip cancellation or simplification lines.",
+            "For each operation, explain why it preserves equality and what changed.",
+            "Use one intermediate equation line per beat, blue highlight_terms for active terms, and red red_terms for cancellations.",
+            "Morph consecutive equations with transform_matching_tex where possible.",
+            "Make the final beat substitute the answer into the original problem, evaluate both sides, and use box_answer.",
+            "Copy the supplied problem exactly into problem_latex; do not alter it.",
+            "Set audio_duration_sec to null in every generated beat.",
+        ],
+    }
+    try:
+        response = provider.request("solve", payload)
+    except ProviderError as exc:
+        fallback_model = (
+            FALLBACK_MODELS.get(provider.model, "gemini-3.6-flash")
+            if isinstance(provider, GeminiProvider)
+            else None
+        )
+        if fallback_model is None or not re.search(r"\bHTTP 503\b", str(exc)):
+            raise
+        LOGGER.warning(
+            "Gemini model %s remained overloaded after retries; retrying solve with fallback model %s.",
+            provider.model,
+            fallback_model,
+        )
+        response = provider.with_model(fallback_model).request("solve", payload)
     try:
         solution = validate_solution(response)
     except (SolutionError, KeyError) as exc:

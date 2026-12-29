@@ -29,6 +29,11 @@
     .notice { padding: 12px; border-left: 4px solid #d97706; border-radius: 5px; background: #fff7e8; }
     .hint, #status { color: #44536a; }
     #status { min-height: 1.5em; overflow-wrap: anywhere; }
+    #saved-banner { display: none; margin-top: 12px; padding: 10px 12px; border-radius: 8px; color: #065f46; background: #d1fae5; }
+    #diagnostics { white-space: pre-wrap; overflow-wrap: anywhere; font: 0.9rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .run-link { display: none; }
+    .spinner { display: inline-block; width: 1em; height: 1em; margin-right: 8px; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     #photo-preview { display: none; width: min(100%, 520px); margin: 12px auto 0; border-radius: 8px; }
     video { display: none; width: 100%; margin-top: 14px; background: #101828; border-radius: 10px; }
     a.download { display: none; margin-top: 12px; color: #1d4ed8; font-weight: 700; }
@@ -48,7 +53,11 @@
     <label for="token">Fine-grained GitHub token</label>
     <input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
     <button id="save-token" class="secondary" type="button">Save token on this device</button>
-    <p class="hint">The page has no third-party scripts. Clear the token field and save to remove the locally stored token.</p>
+    <button id="clear-token" class="secondary" type="button">Clear saved token</button>
+    <p id="saved-banner" role="status"></p>
+    <button id="test-connection" class="secondary" type="button">Test connection</button>
+    <pre id="diagnostics" aria-live="polite"></pre>
+    <p class="hint">The page has no third-party scripts. The token is sent only to GitHub's API.</p>
   </section>
 
   <section class="card" aria-labelledby="problem-title">
@@ -60,16 +69,20 @@
     <label for="problem">Extracted or typed math problem</label>
     <textarea id="problem" placeholder="For example: 3(x - 2) + 4 = 19"></textarea>
     <p class="hint">Review and correct minus signs, fractions, and grouping before rendering.</p>
+    <label for="gemini-model">Gemini model override (optional)</label>
+    <input id="gemini-model" autocomplete="off" placeholder="Use the repository default">
     <button id="render" type="button">Render math explainer</button>
   </section>
 
   <section class="card" aria-labelledby="result-title" aria-live="polite">
     <h2 id="result-title">Workflow</h2>
     <p id="status">Ready. Choose a photo or enter a problem.</p>
+    <a id="run-link" class="run-link" target="_blank" rel="noopener noreferrer">Open this Actions run</a>
     <video id="video" controls playsinline></video>
     <a id="download" class="download">Download the finished MP4</a>
   </section>
 </main>
+<script src="ui-helpers.js"></script>
 <script>
 (() => {
   "use strict";
@@ -80,6 +93,9 @@
   const preview = $("photo-preview");
   const problem = $("problem");
   const status = $("status");
+  const diagnostics = $("diagnostics");
+  const savedBanner = $("saved-banner");
+  const runLink = $("run-link");
   const recognize = $("recognize");
   const render = $("render");
   const video = $("video");
@@ -89,49 +105,139 @@
   const workflow = "render_video.yml";
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  token.value = localStorage.getItem("mathos.githubToken") || "";
-  repo.value = localStorage.getItem("mathos.repository") || repo.value;
+  const helpers = window.MathosUIHelpers;
+  token.value = localStorage.getItem(helpers.TOKEN_KEY) || "";
+  repo.value = localStorage.getItem(helpers.REPOSITORY_KEY) || repo.value;
+  $("gemini-model").value = localStorage.getItem("mathos.geminiModel") || "";
+
+  function showSavedBanner() {
+    const savedAt = localStorage.getItem(helpers.SAVED_AT_KEY);
+    if (!savedAt || !localStorage.getItem(helpers.TOKEN_KEY)) {
+      savedBanner.style.display = "none";
+      savedBanner.textContent = "";
+      return;
+    }
+    savedBanner.textContent = `Token saved on this device at ${new Date(savedAt).toLocaleString()}.`;
+    savedBanner.style.display = "block";
+  }
+  showSavedBanner();
+
   $("save-token").addEventListener("click", () => {
-    const value = token.value.trim();
-    if (value) localStorage.setItem("mathos.githubToken", value);
-    else localStorage.removeItem("mathos.githubToken");
-    localStorage.setItem("mathos.repository", repo.value.trim());
-    status.textContent = value ? "Token saved in this browser." : "Saved token removed.";
+    try {
+      const saved = helpers.saveConnection(localStorage, repo.value, token.value);
+      repo.value = saved.repository;
+      token.value = localStorage.getItem(helpers.TOKEN_KEY);
+      savedBanner.textContent = `Token saved on this device at ${new Date(saved.savedAt).toLocaleString()}.`;
+      savedBanner.style.display = "block";
+      diagnostics.textContent = "PASS: repository and trimmed token saved to this browser's localStorage.";
+    } catch (error) {
+      diagnostics.textContent = `FAIL: ${error.message}`;
+    }
+  });
+  $("clear-token").addEventListener("click", () => {
+    helpers.clearConnection(localStorage);
+    token.value = "";
+    savedBanner.style.display = "none";
+    savedBanner.textContent = "";
+    diagnostics.textContent = "Saved token, repository, and timestamp cleared from this browser.";
   });
 
   function setBusy(busy, message) {
     recognize.disabled = busy;
     render.disabled = busy;
-    status.textContent = message;
+    $("test-connection").disabled = busy;
+    status.replaceChildren();
+    if (busy) {
+      const spinner = document.createElement("span");
+      spinner.className = "spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      status.append(spinner);
+    }
+    status.append(document.createTextNode(message));
   }
 
   function connection() {
     const repository = repo.value.trim();
-    const key = token.value.trim();
+    const key = localStorage.getItem(helpers.TOKEN_KEY) || "";
     if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new Error("Enter a repository as owner/name.");
-    if (!key) throw new Error("Enter and save a fine-grained GitHub token first.");
-    localStorage.setItem("mathos.repository", repository);
+    if (!key) throw new Error("Save a fine-grained GitHub token on this device first.");
     return { repository, key };
   }
 
   async function github(path, options = {}) {
     const { repository, key } = connection();
-    const response = await fetch(`https://api.github.com/repos/${repository}${path}`, {
-      ...options,
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${key}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...options.headers
-      }
-    });
+    return githubAt(repository, key, `/repos/${repository}${path}`, options);
+  }
+
+  async function githubAt(repository, key, endpoint, options = {}) {
+    let response;
+    try {
+      const url = `https://api.github.com${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+      response = await fetch(url, {
+        ...options,
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${key}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...options.headers
+        }
+      });
+    } catch (error) {
+      throw new Error(helpers.formatGitHubDiagnostic(0, `${options.method || "GET"} ${endpoint}`, error.message));
+    }
     if (!response.ok) {
       const detail = await response.text();
-      throw new Error(`GitHub API ${response.status}: ${detail.slice(0, 500)}`);
+      let readable = detail.slice(0, 500);
+      try {
+        readable = JSON.parse(detail).message || readable;
+      } catch (_) {}
+      throw new Error(
+        helpers.formatGitHubDiagnostic(
+          response.status,
+          `${options.method || "GET"} ${endpoint}`,
+          readable
+        )
+      );
     }
     return response;
   }
+
+  $("test-connection").addEventListener("click", async () => {
+    const lines = [];
+    diagnostics.textContent = "Testing repository and Actions workflow access…";
+    try {
+      const { repository, key } = connection();
+      const repoEndpoint = `/repos/${repository}`;
+      const workflowsEndpoint = `${repoEndpoint}/actions/workflows`;
+      try {
+        const response = await githubAt(repository, key, repoEndpoint);
+        const data = await response.json();
+        lines.push(`PASS GET ${repoEndpoint}: HTTP ${response.status}; repository ${data.full_name} is visible.`);
+      } catch (error) {
+        lines.push(error.message);
+        diagnostics.textContent = lines.join("\n");
+        return;
+      }
+      try {
+        const response = await githubAt(repository, key, workflowsEndpoint);
+        const data = await response.json();
+        const match = (data.workflows || []).find((item) =>
+          item.path === `.github/workflows/${workflow}` || item.name === "Render math explainer"
+        );
+        if (!match) {
+          lines.push(helpers.formatGitHubDiagnostic(404, `GET ${workflowsEndpoint}`, `workflow '${workflow}' was not found`));
+        } else {
+          lines.push(`PASS GET ${workflowsEndpoint}: HTTP ${response.status}; found ${match.path}.`);
+        }
+      } catch (error) {
+        lines.push(error.message);
+      }
+    } catch (error) {
+      lines.push(`FAIL: ${error.message}`);
+    }
+    diagnostics.textContent = lines.join("\n");
+  });
 
   async function compressedImage(file) {
     const image = await createImageBitmap(file);
@@ -161,6 +267,11 @@
 
   async function dispatch(mode, text = "", image = "") {
     connection();
+    runLink.removeAttribute("href");
+    runLink.style.display = "none";
+    const model = $("gemini-model").value.trim();
+    if (model) localStorage.setItem("mathos.geminiModel", model);
+    else localStorage.removeItem("mathos.geminiModel");
     const beforeResponse = await github(`/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=10`);
     const before = await beforeResponse.json();
     const previousIds = new Set(before.workflow_runs.map((item) => item.id));
@@ -168,7 +279,7 @@
       method: "POST",
       body: JSON.stringify({
         ref: "main",
-        inputs: { mode, problem_text: text, image_base64: image }
+        inputs: { mode: mode, problem_text: text, image_base64: image, gemini_model: model }
       })
     });
     setBusy(true, "Workflow queued. Waiting for GitHub Actions…");
@@ -185,8 +296,11 @@
       ) || null;
     }
     if (!run) throw new Error("Timed out waiting for the workflow to start.");
+    runLink.href = run.html_url;
+    runLink.textContent = `Open Actions run #${run.run_number}`;
+    runLink.style.display = "inline-block";
     while (run.status !== "completed" && Date.now() < deadline) {
-      status.textContent = `GitHub Actions: ${run.status}${run.conclusion ? ` (${run.conclusion})` : ""} — run #${run.run_number}`;
+      setBusy(true, `GitHub Actions: ${run.status}${run.conclusion ? ` (${run.conclusion})` : ""} — run #${run.run_number}`);
       await sleep(6000);
       const response = await github(`/actions/runs/${run.id}`);
       run = await response.json();
@@ -276,6 +390,7 @@
       video.removeAttribute("src");
       video.style.display = "none";
       download.style.display = "none";
+      setBusy(true, "Submitting render request…");
       const run = await dispatch("render", text);
       setBusy(true, "Downloading the finished MP4…");
       const mp4 = await artifactFile(run.id, "math-explainer-", ".mp4");

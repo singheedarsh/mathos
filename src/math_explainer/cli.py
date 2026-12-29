@@ -86,6 +86,7 @@ def _save_base64_image(encoded: str, input_dir: Path) -> Path:
 
 def _select_solution(args: argparse.Namespace) -> tuple[dict, Path]:
     if args.demo:
+        LOGGER.info("Using checked-in sample solution (not a live Gemini solve).")
         if any(
             (
                 args.solution,

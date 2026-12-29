@@ -68,11 +68,12 @@ def test_gemini_provider_rejects_non_json_response() -> None:
 
 def test_gemini_provider_retries_transient_service_errors() -> None:
     attempts = 0
+    waits = []
 
     def respond(_request: httpx.Request) -> httpx.Response:
         nonlocal attempts
         attempts += 1
-        if attempts == 1:
+        if attempts < 3:
             return httpx.Response(503, json={"error": {"message": "try again"}})
         return httpx.Response(
             200,
@@ -91,9 +92,10 @@ def test_gemini_provider_retries_transient_service_errors() -> None:
         client=httpx.Client(transport=httpx.MockTransport(respond)),
     )
     with pytest.MonkeyPatch.context() as monkeypatch:
-        monkeypatch.setattr("math_explainer.ai_provider.time.sleep", lambda _seconds: None)
+        monkeypatch.setattr("math_explainer.ai_provider.time.sleep", waits.append)
         assert provider.request("solve", {"problem_latex": "x = 1"}) == {"ok": True}
-    assert attempts == 2
+    assert attempts == 3
+    assert waits == [1, 2]
 
 
 def test_gemini_provider_rejects_missing_api_key() -> None:

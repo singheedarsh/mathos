@@ -1,8 +1,10 @@
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from math_explainer.ai_provider import GeminiProvider, ProviderError
 from math_explainer.solver import (
     SolverError,
     generate_solution,
@@ -26,6 +28,30 @@ def test_solver_returns_detailed_multi_beat_lesson() -> None:
     assert solution["beats"][-1]["phase"] == "verification"
     assert solution["verification"]["passed"] is True
     assert solution["verification"]["result"] == "19 = 19"
+
+
+def test_solver_falls_back_to_alternate_model_after_gemini_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+    sample = json.loads((ROOT / "examples" / "solution.json").read_text())
+
+    def request(provider: GeminiProvider, task: str, _payload: dict) -> dict:
+        assert task == "solve"
+        calls.append(provider.model)
+        if provider.model == "gemini-3.8-flash":
+            raise ProviderError("Gemini solve request failed with HTTP 503: overloaded")
+        return sample
+
+    monkeypatch.setattr(GeminiProvider, "request", request)
+    with patch("math_explainer.solver.LOGGER.warning") as warning:
+        solution = generate_solution(
+            "3(x - 2) + 4 = 19",
+            GeminiProvider("test-key", "gemini-3.8-flash"),
+        )
+    assert calls == ["gemini-3.8-flash", "gemini-3.6-flash"]
+    assert solution["verification"]["passed"] is True
+    warning.assert_called_once()
 
 
 def test_verifies_a_correct_linear_solution() -> None:

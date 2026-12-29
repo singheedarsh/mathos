@@ -64,6 +64,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
 
+      - name: Run application and phone UI tests
+        run: |
+          python -m pytest
+          node --test tests/ui.test.js
+
       - name: Validate the example contract
         run: python -c "from pathlib import Path; from math_explainer.models import load_solution; print('Validated', len(load_solution(Path('examples/solution.json'))['beats']), 'sample beat(s)')"
 
@@ -97,6 +102,7 @@ jobs:
           elif [[ -n "${INPUT_IMAGE_BASE64}" ]]; then
             python -m math_explainer.cli --image-base64 "${INPUT_IMAGE_BASE64}"
           else
+            echo "::notice::Using the checked-in sample (not a live Gemini solve)."
             python -m math_explainer.cli --demo
           fi
 
@@ -129,10 +135,17 @@ jobs:
           {
             echo "## Math explainer ready"
             echo
+            if [[ -z "${INPUT_PROBLEM_TEXT:-}" && -z "${INPUT_IMAGE_BASE64:-}" && "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+              echo "> **Sample/test render:** this is the checked-in sample, not a live Gemini solve."
+              echo
+            fi
             echo "Download the MP4 and synchronized SRT subtitles from the artifact:"
             echo
             echo "[Download video artifact](${ARTIFACT_URL})"
           } >> "${GITHUB_STEP_SUMMARY}"
+        env:
+          INPUT_PROBLEM_TEXT: ${{ inputs.problem_text }}
+          INPUT_IMAGE_BASE64: ${{ inputs.image_base64 }}
 
       - name: Upload failure diagnostics
         if: failure()

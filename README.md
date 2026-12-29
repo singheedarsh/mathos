@@ -55,9 +55,10 @@ photo/text -> ocr.py -> solver.py -> solution.json -> tts.py + captions.srt
 For a manual GitHub Mobile workflow, use **Actions → Render math explainer →
 Run workflow**. Choose `ocr` to transcribe a photo and retrieve the
 `recognized_problem.tex` artifact, then choose `render` with the corrected math.
-Leaving the text empty in render mode runs the checked-in sample. Existing
-issue-label input is also supported: apply `transcribe-problem` for OCR review,
-then correct the issue and apply `render-video`.
+Leaving the text empty in render mode runs the checked-in sample (not a live
+Gemini solve); the Actions summary and logs label it as a sample/test render.
+Existing issue-label input is also supported: apply `transcribe-problem` for
+OCR review, then correct the issue and apply `render-video`.
 
 ## Diagnostics and development
 
