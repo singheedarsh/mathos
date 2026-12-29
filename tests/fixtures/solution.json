@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "problem_latex": "2x + 3 = 11",
+  "final_answer_latex": "x = 4",
+  "beats": [
+    {
+      "id": "sample-equation",
+      "title": "Solve and check",
+      "narration_text": "The solution is x equals four.",
+      "display_latex": "2x + 3 = 11",
+      "highlight_terms": ["2x"],
+      "visual_action": "write_then_highlight",
+      "audio_duration_sec": null
+    }
+  ],
+  "verification": {
+    "method": "substitute_final_answer",
+    "expression_latex": "2(4) + 3 = 11",
+    "result": "11 = 11",
+    "passed": true
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "problem_latex": "2x + 3 = 11",
+  "final_answer_latex": "x = 4",
+  "beats": [
+    {
+      "id": "sample-equation",
+      "title": "Solve and check",
+      "narration_text": "Start with two x plus three equals eleven. The solution is x equals four: substituting four gives eleven on both sides.",
+      "display_latex": "2x + 3 = 11 \\quad \\Longrightarrow \\quad x = 4",
+      "highlight_terms": ["x = 4"],
+      "visual_action": "box_answer",
+      "audio_duration_sec": 9.6
+    }
+  ],
+  "verification": {
+    "method": "substitute_final_answer",
+    "expression_latex": "2(4) + 3 = 11",
+    "result": "11 = 11",
+    "passed": true
+  }
+}

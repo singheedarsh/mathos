@@ -1,0 +1,121 @@
+name: Render math explainer
+
+on:
+  workflow_dispatch:
+    inputs:
+      problem_text:
+        description: "Paste a math problem (leave blank to render the sample). For photos, open an issue and add the render-video label."
+        required: false
+        type: string
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: math-explainer-${{ github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    if: github.event_name != 'issues' || contains(fromJSON('["render-video","transcribe-problem"]'), github.event.label.name)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install cloud rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential cmake pkg-config \
+            ffmpeg \
+            libcairo2-dev libpango1.0-dev \
+            texlive-latex-extra texlive-fonts-recommended texlive-science \
+            dvisvgm
+
+      - name: Install the application
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Validate the example contract
+        run: python -c "from pathlib import Path; from math_explainer.models import load_solution; print('Validated', len(load_solution(Path('examples/solution.json'))['beats']), 'sample beat(s)')"
+
+      - name: Render and assemble MP4
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_LABEL: ${{ github.event.label.name }}
+          INPUT_PROBLEM_TEXT: ${{ inputs.problem_text }}
+          MATH_EXPLAINER_API_URL: ${{ vars.MATH_EXPLAINER_API_URL }}
+          MATH_EXPLAINER_API_KEY: ${{ secrets.MATH_EXPLAINER_API_KEY }}
+          MATH_EXPLAINER_MODEL: ${{ vars.MATH_EXPLAINER_MODEL }}
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "issues" ]]; then
+            if [[ "${ISSUE_LABEL}" == "transcribe-problem" ]]; then
+              python -m math_explainer.cli --issue-number "${ISSUE_NUMBER}" --ocr-only
+            else
+              python -m math_explainer.cli --issue-number "${ISSUE_NUMBER}"
+            fi
+          elif [[ -n "${INPUT_PROBLEM_TEXT}" ]]; then
+            python -m math_explainer.cli --text "${INPUT_PROBLEM_TEXT}"
+          else
+            python -m math_explainer.cli --demo --no-tts
+          fi
+
+      - name: Upload reviewed OCR transcription
+        if: success() && github.event_name == 'issues' && github.event.label.name == 'transcribe-problem'
+        uses: actions/upload-artifact@v4
+        with:
+          name: math-explainer-ocr-${{ github.run_number }}
+          path: input/recognized_problem.tex
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload MP4 and subtitles
+        if: success() && (github.event_name != 'issues' || github.event.label.name == 'render-video')
+        id: video-artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: math-explainer-${{ github.run_number }}
+          path: |
+            output/*.mp4
+            output/*.srt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Add artifact link to the run summary
+        if: success() && (github.event_name != 'issues' || github.event.label.name == 'render-video')
+        env:
+          ARTIFACT_URL: ${{ steps.video-artifact.outputs.artifact-url }}
+        run: |
+          {
+            echo "## Math explainer ready"
+            echo
+            echo "Download the MP4 and synchronized SRT subtitles from the artifact:"
+            echo
+            echo "[Download video artifact](${ARTIFACT_URL})"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: math-explainer-debug-${{ github.run_number }}
+          path: |
+            logs/
+            input/solution.json
+            input/recognized_problem.tex
+          if-no-files-found: warn
+          retention-days: 7
