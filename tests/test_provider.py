@@ -69,3 +69,13 @@ def test_gemini_provider_rejects_non_json_response() -> None:
 def test_gemini_provider_rejects_missing_api_key() -> None:
     with pytest.raises(ProviderError, match="GEMINI_API_KEY"):
         GeminiProvider("")
+
+
+def test_gemini_provider_uses_default_model_for_empty_environment_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from math_explainer.ai_provider import DEFAULT_MODEL
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_MODEL", "")
+    assert GeminiProvider.from_environment().model == DEFAULT_MODEL

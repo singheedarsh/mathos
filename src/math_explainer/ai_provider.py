@@ -80,7 +80,7 @@ class GeminiProvider(AIProvider):
             raise ProviderError(
                 "GEMINI_API_KEY is not available. Add it as a GitHub Actions repository secret."
             )
-        return cls(api_key, os.environ.get("GEMINI_MODEL", DEFAULT_MODEL))
+        return cls(api_key, os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL)
 
     def request(self, task: str, payload: dict[str, Any]) -> dict[str, Any]:
         if task == "solve":
