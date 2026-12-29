@@ -2,8 +2,17 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
+from math_explainer.manim_scene import ACTIVE, _color_latex_terms
 from math_explainer.models import load_solution
 from math_explainer.renderer import render_video
+
+
+def test_colors_terms_inside_fraction_without_breaking_latex() -> None:
+    source = r"\frac{3(x - 2)}{3} = \frac{15}{3}"
+    result = _color_latex_terms(source, ["3"], ["x - 2"], ACTIVE)
+    assert r"\textcolor[HTML]{DC2626}{3}" in result
+    assert r"\textcolor[HTML]{1D4ED8}{x - 2}" in result
+    assert result.count("{") == result.count("}")
 
 
 def test_renderer_removes_tokens_and_copies_manim_output(tmp_path: Path) -> None:

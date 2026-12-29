@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 
 from manim import (
@@ -16,6 +17,7 @@ from manim import (
     MovingCameraScene,
     SurroundingRectangle,
     Text,
+    TexTemplate,
     TransformMatchingTex,
     VGroup,
 )
@@ -30,6 +32,38 @@ BUFFER_SEC = 0.4
 MAX_VISIBLE_LINES = 4
 EQUATION_WIDTH = 11.2
 EQUATION_HEIGHT = 4.4
+COLOR_TEX_TEMPLATE = TexTemplate()
+COLOR_TEX_TEMPLATE.add_to_preamble(r"\usepackage{xcolor}")
+
+
+def _color_latex_terms(
+    latex: str,
+    red_terms: list[str],
+    highlight_terms: list[str],
+    highlight_color: str,
+) -> str:
+    colors: dict[str, str] = {}
+    for term in red_terms:
+        if term and term in latex:
+            colors.setdefault(term, CANCELLED)
+    for term in highlight_terms:
+        if term and term in latex:
+            colors.setdefault(term, highlight_color)
+    if not colors:
+        return latex
+
+    ordered_terms = sorted(colors, key=len, reverse=True)
+    pattern = re.compile("|".join(re.escape(term) for term in ordered_terms))
+    return pattern.sub(
+        lambda match: (
+            r"\textcolor[HTML]{"
+            + colors[match.group(0)].lstrip("#")
+            + "}{"
+            + match.group(0)
+            + "}"
+        ),
+        latex,
+    )
 
 
 class WhiteboardScene(MovingCameraScene):
@@ -95,19 +129,20 @@ class WhiteboardScene(MovingCameraScene):
             ]
             isolated = list(dict.fromkeys(red_terms + highlighted))
             color = VERIFIED if index == len(solution["beats"]) - 1 else ACTIVE
-            equation = self._mathtex(
+            colored_latex = _color_latex_terms(
                 beat["display_latex"],
+                red_terms,
+                highlighted,
+                color,
+            )
+            equation = self._mathtex(
+                colored_latex,
                 beat["id"],
-                substrings_to_isolate=isolated,
+                tex_template=COLOR_TEX_TEMPLATE,
                 color=INK,
                 font_size=38,
             )
-            for term in red_terms:
-                equation.set_color_by_tex(term, CANCELLED)
-            if highlighted:
-                for term in highlighted:
-                    equation.set_color_by_tex(term, color)
-            else:
+            if not isolated:
                 equation.set_color(color)
 
             action = beat["visual_action"]

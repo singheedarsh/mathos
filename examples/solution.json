@@ -21,7 +21,7 @@
       "title": "Subtract four from both sides",
       "narration_text": "First undo the outside addition of four by subtracting four from both sides. This preserves equality and leaves the parenthesized quantity multiplied by three.",
       "display_latex": "3(x - 2) + 4 - 4 = 19 - 4",
-      "highlight_terms": ["-4"],
+      "highlight_terms": ["19 - 4"],
       "red_terms": ["4 - 4"],
       "visual_action": "transform_matching_tex",
       "audio_duration_sec": null
